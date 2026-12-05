@@ -1,0 +1,68 @@
+services:
+  order-service:
+    container_name: order-service
+    build: .
+    command: ["uv", "run", "--no-sync", "uvicorn", "order_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      SERVICE_SECRET: ${SERVICE_SECRET:-local-demo-secret-change-me}
+      ORDER_DB_PATH: /data/orders.db
+      INVENTORY_URL: http://inventory-service:8000
+      PAYMENT_URL: http://payment-service:8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - order-data:/data
+    depends_on:
+      - inventory-service
+      - payment-service
+
+  inventory-service:
+    container_name: inventory-service
+    build: .
+    command: ["uv", "run", "--no-sync", "uvicorn", "inventory_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      SERVICE_SECRET: ${SERVICE_SECRET:-local-demo-secret-change-me}
+      INVENTORY_DB_PATH: /data/inventory.db
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - inventory-data:/data
+
+  payment-service:
+    container_name: payment-service
+    build: .
+    command: ["uv", "run", "--no-sync", "uvicorn", "payment_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      SERVICE_SECRET: ${SERVICE_SECRET:-local-demo-secret-change-me}
+      PAYMENT_DB_PATH: /data/payments.db
+    ports:
+      - "127.0.0.1:8002:8000"
+    volumes:
+      - payment-data:/data
+
+  prometheus:
+    container_name: prometheus
+    image: docker.io/prom/prometheus:v3.2.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    container_name: grafana
+    image: docker.io/grafana/grafana:11.5.2
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  order-data:
+  inventory-data:
+  payment-data:
+  grafana-data:
