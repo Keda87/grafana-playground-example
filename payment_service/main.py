@@ -22,15 +22,8 @@ registry = CollectorRegistry()
 REGISTRY = DEFAULT_REGISTRY
 payment_attempts = Counter("payment_attempts_total", "Payment attempts", ["result"], registry=registry)
 payment_refunds = Counter("payment_refunds_total", "Payment refunds", ["result"], registry=registry)
-http_requests = Counter(
-    "http_server_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry
-)
-http_duration = Histogram(
-    "http_server_request_duration_seconds",
-    "HTTP request duration",
-    ["method", "route", "status"],
-    registry=registry,
-)
+http_requests = Counter("http_server_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry)
+http_duration = Histogram("http_server_request_duration_seconds", "HTTP request duration", ["method", "route", "status"], registry=registry)
 
 
 def connect() -> sqlite3.Connection:

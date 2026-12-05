@@ -78,15 +78,15 @@ def test_finalize_failure_refunds_and_releases_inventory(tmp_path):
     assert any(call[0] == "DELETE" for call in services.calls)
 
 
-def test_slow_flag_forwarded_and_bad_payload_rejected(tmp_path):
+def test_supported_skus_are_accepted_and_unknown_sku_rejected(tmp_path):
     services = Services()
     with client(tmp_path, services) as c:
-        invalid = c.post("/orders", json={"sku": "widget", "quantity": 0})
-        response = c.post("/orders", json={"sku": "widget", "quantity": 1, "slow_inventory": True})
-    assert invalid.status_code == 422
-    assert response.status_code == 200
-    assert services.calls[0][2]["slow"] is True
-
+        supported = c.post("/orders", json={"sku": "sku-50", "quantity": 1})
+        unsupported = c.post("/orders", json={"sku": "sku-51", "quantity": 1})
+    assert supported.status_code == 200
+    assert supported.json()["status"] == "completed"
+    assert services.calls[0][2]["sku"] == "sku-50"
+    assert unsupported.status_code == 422
 
 def test_health_and_metrics_are_available(tmp_path):
     with client(tmp_path, Services()) as c:

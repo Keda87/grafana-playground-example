@@ -24,6 +24,9 @@ class OrderRequest(BaseModel):
     simulate_finalize_failure: bool = False
 
 
+SUPPORTED_SKUS = frozenset(f"sku-{number:02d}" for number in range(1, 51))
+SUPPORTED_SKUS = SUPPORTED_SKUS | {"widget"}
+
 registry = CollectorRegistry()
 orders_total = Counter("orders_total", "Orders by outcome", ["result"], registry=registry)
 sagas_in_progress = Gauge("sagas_in_progress", "Sagas currently running", registry=registry)
@@ -32,6 +35,8 @@ saga_step_duration_seconds = Histogram("saga_step_duration_seconds", "Saga step 
 saga_compensations_total = Counter("saga_compensations_total", "Compensation outcomes", ["step", "result"], registry=registry)
 http_server_requests_total = Counter("http_server_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry)
 http_server_request_duration_seconds = Histogram("http_server_request_duration_seconds", "HTTP request duration", ["method", "route", "status"], registry=registry)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> Any:
     _config()
@@ -118,7 +123,7 @@ def metrics() -> Response:
 
 @app.post("/orders")
 def create_order(payload: OrderRequest) -> dict[str, str]:
-    if payload.sku != "widget":
+    if payload.sku not in SUPPORTED_SKUS:
         raise HTTPException(status_code=422, detail="unsupported sku")
     secret, inventory, payment, _ = _config()
     order_id = str(uuid4())

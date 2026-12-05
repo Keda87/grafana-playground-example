@@ -10,21 +10,15 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from pydantic import BaseModel, Field
 
 app = FastAPI()
+
 registry = CollectorRegistry()
-reservation_results = Counter(
-    "inventory_reservations_total", "Reservation attempts", ["result"], registry=registry
-)
+stock_units = Gauge("inventory_stock_units", "Available units by SKU", ["sku"], registry=registry)
 active_reservations = Gauge("inventory_reservations_active", "Active reservations", registry=registry)
-stock_units = Gauge("inventory_stock_units", "Available widget units", registry=registry)
-http_requests = Counter(
-    "http_server_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry
-)
-http_duration = Histogram(
-    "http_server_request_duration_seconds",
-    "HTTP request duration",
-    ["method", "route", "status"],
-    registry=registry,
-)
+reservation_results = Counter("inventory_reservations_total", "Reservation attempts", ["result"], registry=registry)
+http_requests = Counter("http_server_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry)
+http_duration = Histogram("http_server_request_duration_seconds", "HTTP request duration", ["method", "route", "status"], registry=registry)
+DEFAULT_SKUS = ("widget", *(f"sku-{number:02d}" for number in range(1, 51)))
+
 _db_lock = Lock()
 
 
@@ -38,7 +32,10 @@ def _connect() -> sqlite3.Connection:
     connection.execute(
         "CREATE TABLE IF NOT EXISTS reservations (order_id TEXT PRIMARY KEY, sku TEXT NOT NULL, quantity INTEGER NOT NULL, active INTEGER NOT NULL)"
     )
-    connection.execute("INSERT OR IGNORE INTO stock (sku, units) VALUES ('widget', 10)")
+    connection.executemany(
+        "INSERT OR IGNORE INTO stock (sku, units) VALUES (?, 10000)",
+        ((sku,) for sku in DEFAULT_SKUS),
+    )
     connection.commit()
     return connection
 
@@ -77,7 +74,8 @@ def health():
 def metrics():
     with _db_lock, _connect() as connection:
         active_reservations.set(connection.execute("SELECT COUNT(*) FROM reservations WHERE active = 1").fetchone()[0])
-        stock_units.set(connection.execute("SELECT units FROM stock WHERE sku = 'widget'").fetchone()[0])
+        for sku, units in connection.execute("SELECT sku, units FROM stock"):
+            stock_units.labels(sku=sku).set(units)
     return Response(generate_latest(registry), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
